@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>投資複利計畫 - 大戶黑金版</title>
+    <!-- 1. 基礎樣式與字體 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- 2. 核心依賴 -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 3. 重要依賴 (修正 Recharts ForwardRef 報錯) -->
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    
+    <!-- 4. 工具庫 -->
+    <script src="https://unpkg.com/recharts@2.12.0/umd/Recharts.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root {
+            --dahwo-black: #0a0a0a;
+            --dahwo-card: #161616;
+            --dahwo-gold: #b4975a;
+            --dahwo-border: #2a2a2a;
+            --dahwo-text: #ffffff;
+            --dahwo-text-muted: #666666;
+        }
+
+        body { 
+            font-family: 'Noto Sans TC', 'ui-sans-serif', system-ui, sans-serif; 
+            background-color: var(--dahwo-black);
+            color: var(--dahwo-text);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 大戶風格卡片 */
+        .dahwo-card { 
+            background: var(--dahwo-card); 
+            border: 1px solid var(--dahwo-border);
+            border-radius: 16px;
+        }
+
+        .gold-text { color: var(--dahwo-gold); }
+        .gold-bg { background-color: var(--dahwo-gold); }
+
+        /* 隱藏滾動條 */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--dahwo-black); }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+        
+        /* 自定義滑桿 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: #2a2a2a;
+            height: 4px;
+            border-radius: 2px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--dahwo-gold);
+            border: 2px solid var(--dahwo-card);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(180, 151, 90, 0.4);
+        }
+        
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10 flex justify-center">
+    <div id="root" class="w-full max-w-5xl"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+        const { 
+            AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
+        } = Recharts;
+
+        const App = () => {
+            const [monthlyAmount, setMonthlyAmount] = useState(15000);
+            const [annualRate, setAnnualRate] = useState(8);
+            const [years, setYears] = useState(10);
+            const [initialAmount, setInitialAmount] = useState(0);
+            const [annualStepUp, setAnnualStepUp] = useState(0);
+
+            const data = useMemo(() => {
+                let results = [];
+                let currentBalance = initialAmount;
+                let totalContribution = initialAmount;
+                let currentMonthlyPMT = monthlyAmount;
+                const monthlyRate = annualRate / 100 / 12;
+
+                for (let y = 1; y <= years; y++) {
+                    for (let m = 1; m <= 12; m++) {
+                        currentBalance = (currentBalance + currentMonthlyPMT) * (1 + monthlyRate);
+                        totalContribution += currentMonthlyPMT;
+                    }
+                    results.push({
+                        year: `${y}Y`,
+                        balance: Math.round(currentBalance),
+                        contribution: Math.round(totalContribution),
+                        interest: Math.round(currentBalance - totalContribution),
+                    });
+                    currentMonthlyPMT = currentMonthlyPMT * (1 + annualStepUp / 100);
+                }
+                return results;
+            }, [monthlyAmount, annualRate, years, initialAmount, annualStepUp]);
+
+            const finalData = data[data.length - 1] || { balance: 0, contribution: 0, interest: 0 };
+            const formatCurrency = (val) => new Intl.NumberFormat('zh-TW').format(val);
+
+            useEffect(() => {
+                if (window.lucide) {
+                    window.lucide.createIcons();
+                }
+            }, [data]);
+
+            return (
+                <div className="space-y-8 fade-in">
+                    
+                    {/* Notion 結構標題 - 套用大戶配色 */}
+                    <header className="space-y-3 pb-4 border-b border-white/5">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 bg-stone-900 rounded-xl border border-[#b4975a33]">
+                                <i data-lucide="line-chart" className="gold-text w-8 h-8"></i>
+                            </div>
+                            <h1 className="text-3xl font-black tracking-tight gold-text">投資複利計畫</h1>
+                        </div>
+                        <p className="text-stone-500 text-sm font-medium">此試算表用於預估長期投資的複利增長。數據僅供參考。</p>
+                    </header>
+
+                    {/* 大戶資產面板 */}
+                    <div className="dahwo-card p-8 md:p-10 relative overflow-hidden">
+                        <div className="absolute top-0 right-0 p-8 opacity-5">
+                            <i data-lucide="crown" size={140} className="gold-text"></i>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative z-10">
+                            <div className="md:col-span-2 border-r border-white/5 pr-4">
+                                <p className="text-[10px] font-bold text-stone-500 uppercase tracking-[0.2em] mb-3">預估資產淨值 (TWD)</p>
+                                <div className="text-5xl md:text-6xl font-black gold-text tabular-nums tracking-tighter">
+                                    {formatCurrency(finalData.balance)}
+                                </div>
+                            </div>
+                            <div className="flex flex-col justify-center space-y-6">
+                                <div>
+                                    <p className="text-[10px] font-bold text-stone-600 uppercase tracking-widest mb-1">本金投入</p>
+                                    <p className="text-xl font-bold text-stone-200">${formatCurrency(finalData.contribution)}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-bold text-stone-600 uppercase tracking-widest mb-1">累積收益</p>
+                                    <p className="text-xl font-bold text-emerald-500">+{formatCurrency(finalData.interest)}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                        {/* 設定區 */}
+                        <div className="lg:col-span-4 dahwo-card p-8 space-y-8">
+                            <div className="flex items-center gap-2 mb-2">
+                                <i data-lucide="settings-2" className="w-4 h-4 gold-text"></i>
+                                <h3 className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">計畫參數</h3>
+                            </div>
+                            
+                            <div className="space-y-8">
+                                <div className="space-y-4">
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-stone-400">每月固定投入</span>
+                                        <span className="font-bold text-white">${formatCurrency(monthlyAmount)}</span>
+                                    </div>
+                                    <input type="range" min="1000" max="100000" step="1000" value={monthlyAmount} onChange={(e) => setMonthlyAmount(Number(e.target.value))} className="w-full" />
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-stone-400">預期年報酬率</span>
+                                        <span className="gold-text font-bold">{annualRate}%</span>
+                                    </div>
+                                    <input type="range" min="1" max="25" step="0.5" value={annualRate} onChange={(e) => setAnnualRate(Number(e.target.value))} className="w-full" />
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-stone-400">投資年期</span>
+                                        <span className="font-bold text-white">{years} 年</span>
+                                    </div>
+                                    <input type="range" min="1" max="50" step="1" value={years} onChange={(e) => setYears(Number(e.target.value))} className="w-full" />
+                                </div>
+                            </div>
+
+                            <div className="pt-6 border-t border-white/5 space-y-4">
+                                <div className="flex justify-between items-center text-[11px]">
+                                    <span className="text-stone-500 font-medium tracking-wider">初始本金</span>
+                                    <input type="number" value={initialAmount} onChange={(e) => setInitialAmount(Number(e.target.value))} className="bg-black/40 border border-white/10 rounded px-2 py-1 text-right w-24 gold-text font-bold focus:outline-none focus:border-[#b4975a]" />
+                                </div>
+                                <div className="flex justify-between items-center text-[11px]">
+                                    <span className="text-stone-500 font-medium tracking-wider">每年加碼 (%)</span>
+                                    <input type="number" value={annualStepUp} onChange={(e) => setAnnualStepUp(Number(e.target.value))} className="bg-black/40 border border-white/10 rounded px-2 py-1 text-right w-24 gold-text font-bold focus:outline-none focus:border-[#b4975a]" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 圖表區 */}
+                        <div className="lg:col-span-8 dahwo-card p-8 h-[450px]">
+                            <div className="flex items-center justify-between mb-8">
+                                <h3 className="text-[10px] font-bold text-stone-600 uppercase tracking-[0.3em]">Growth Projection</h3>
+                                <div className="flex gap-4">
+                                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full gold-bg shadow-[0_0_8px_#b4975a]"></span> <span className="text-[9px] text-stone-500 font-bold uppercase">總資產</span></div>
+                                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-stone-700"></span> <span className="text-[9px] text-stone-500 font-bold uppercase">本金</span></div>
+                                </div>
+                            </div>
+                            <ResponsiveContainer width="100%" height="85%">
+                                <AreaChart data={data} margin={{ top: 0, right: 10, left: -20, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="colorGold" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#b4975a" stopOpacity={0.3}/>
+                                            <stop offset="95%" stopColor="#b4975a" stopOpacity={0}/>
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#222" />
+                                    <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#444'}} dy={10} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#444'}} tickFormatter={(v) => `${v/10000}萬`} />
+                                    <Tooltip 
+                                        contentStyle={{borderRadius: '12px', border: '1px solid #2a2a2a', background: '#161616', boxShadow: '0 10px 25px rgba(0,0,0,0.5)', fontSize: '11px'}}
+                                        itemStyle={{color: '#b4975a'}}
+                                        labelStyle={{color: '#666', marginBottom: '4px'}}
+                                        formatter={(v) => [`$${formatCurrency(v)}`, '估計資產']}
+                                    />
+                                    <Area type="monotone" dataKey="balance" stroke="#b4975a" strokeWidth={3} fillOpacity={1} fill="url(#colorGold)" animationDuration={1000} />
+                                    <Area type="monotone" dataKey="contribution" stroke="#333" strokeWidth={2} strokeDasharray="4 4" fill="transparent" />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* 明細表格 */}
+                    <div className="dahwo-card overflow-hidden">
+                        <div className="px-8 py-5 bg-white/5 border-b border-white/5">
+                            <h3 className="text-[10px] font-bold text-stone-500 uppercase tracking-widest text-center">分年資產明細趨勢</h3>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="text-stone-500 text-[10px] uppercase font-bold border-b border-white/5">
+                                    <tr>
+                                        <th className="px-8 py-4">時間週期</th>
+                                        <th className="px-8 py-4">累積投入本金</th>
+                                        <th className="px-8 py-4 gold-text">複利收益</th>
+                                        <th className="px-8 py-4 text-right">預算總價值 (TWD)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="text-stone-300">
+                                    {data.filter((_, i) => i % Math.max(1, Math.floor(years/8)) === 0 || i === years - 1).map((row, idx) => (
+                                        <tr key={idx} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                                            <td className="px-8 py-4 font-bold text-stone-400">{row.year}</td>
+                                            <td className="px-8 py-4 font-mono text-stone-600">${formatCurrency(row.contribution)}</td>
+                                            <td className="px-8 py-4 text-emerald-500 font-medium">+${formatCurrency(row.interest)}</td>
+                                            <td className="px-8 py-4 text-right font-black gold-text text-lg">${formatCurrency(row.balance)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <footer className="py-12 text-center opacity-30 flex flex-col items-center gap-2">
+                        <div className="w-10 h-px bg-stone-500 mb-2"></div>
+                        <p className="text-[9px] tracking-[0.4em] uppercase font-bold">DAWHO Professional Investment Tool</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
